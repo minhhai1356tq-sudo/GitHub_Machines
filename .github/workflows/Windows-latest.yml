@@ -1,43 +1,103 @@
-name: Windows Tailscale RDP
+Conversation Log
+có cách nào không tao cần chạy trực tiếp trên github
+
+[V] Nói thẳng để dj khỏi mất công thử sai: bản Roblox Windows (RobloxPlayerBeta.exe) không thể chạy trực tiếp trên GitHub Actions windows-latest RDP, vì mình không có quyền chỉnh host Azure để ẩn hypervisor trước Hyperion (0xC0000409).
+
+Nếu dj vẫn cần chạy từ phía GitHub thì chỉ còn 3 hướng thực tế này:
+
+Chơi qua trình duyệt ngay trong GitHub RDP (khả thi nhất trên windows-latest): Mở Edge/Chrome trong RDP rồi vào now.gg (cloud gaming). Game chạy trên server của họ, không đụng Hyperion VM trên máy Azure và không cần GPU.
+
+Chuyển sang GitHub ubuntu-latest + chạy bản Roblox Android (Sober hoặc Waydroid + CPU render llvmpipe/lavapipe + VNC): Bản Android APK của Roblox không có lớp chặn Windows Hyperion 0xC0000409 như RobloxPlayerBeta.exe. Tuy nhiên trên GitHub Linux runner phải dựng desktop ảo (Xvfb/XFCE + VNC), FPS rất thấp vì render CPU, và chính đội làm Sober cũng cảnh báo không hỗ trợ chạy trong VM nên dễ vướng lỗi keyring/login.
+
+Self-hosted runner: Nếu dj dùng GitHub Actions để điều khiển/treo máy, cắm một con PC Windows thật (không cần GPU) làm self-hosted runner rồi chạy RobloxCpuOnly.exe trên máy đó — khi đó Hyperion không chặn VM và ForceWARP chạy bình thường.
+
+Dj muốn đi theo hướng nào trong 3 hướng trên (hay muốn tao viết thử workflow ubuntu-latest + VNC/Sober để test)?
+
+từ từ mày giải thích cách 3 là như nào
+
+[V] Self-hosted runner hiểu đơn giản là thay vì dùng máy ảo miễn phí của GitHub (windows-latest), dj dùng một máy Windows thật ở ngoài rồi nối nó vào GitHub để GitHub gửi lệnh về chạy trên máy đó.
+
+Cụ thể luồng hoạt động:
+
+Trên máy Windows thật (ví dụ PC cũ không có card GPU rời, hoặc máy bare-metal): dj vào GitHub repo → Settings > Actions > Runners > New self-hosted runner → tải agent runner về cài trên máy đó.
+Trong workflow GitHub (.github/workflows/...yml): đổi runs-on: windows-latest thành runs-on: self-hosted.
+Khi chạy: GitHub Actions không mở máy ảo Azure nữa mà đẩy job về chạy thẳng trên máy thật của dj. Vì là máy thật nên:
+Roblox Hyperion không chặn VM (hết lỗi 0xC0000409).
+Nếu máy đó không có GPU, chạy RobloxCpuOnly.exe là bật ForceWARP vào game bằng CPU được.
+
+Điểm quan trọng cần nói rõ: Cách 3 không phải dùng máy miễn phí của GitHub, mà phải có máy thật cắm sẵn ở ngoài (GitHub chỉ làm cầu nối điều khiển/tự động hóa). Nếu dj đang muốn chạy thẳng trên server miễn phí của GitHub mà không cần máy thật ở ngoài thì chỉ có Cách 1 (mở now.gg trên trình duyệt trong RDP GitHub) hoặc thử Cách 2 (ubuntu-latest + bản Roblox Android).
+
+ko dc thế cách 2
+
+[V] Cách 2 là chuyển từ runner windows-latest sang ubuntu-latest (Linux) trên GitHub Actions, vì trên Linux có thể chạy bản Roblox Android (không dính lớp chặn Hyperion Windows 0xC0000409 như RobloxPlayerBeta.exe), rồi stream màn hình ra ngoài qua VNC / noVNC (hoặc tunnel) để dj điều khiển.
+
+Trên ubuntu-latest có 2 hướng chạy bản Android bằng CPU:
+
+Dùng Sober (org.vinegarhq.Sober qua Flatpak):
+
+Nhẹ hơn máy ảo Android vì chạy trực tiếp lớp tương thích Android trên Linux, dựng hình bằng CPU qua Mesa (llvmpipe / lavapipe).
+Mở desktop ảo (Xvfb + XFCE + x11vnc + noVNC), bật Sober lên để nó tự tải bản Roblox Android APK và đăng nhập.
+Rủi ro: Sober cảnh báo không hỗ trợ chính thức trong VM/headless, đôi lúc kẹt tải APK tự động (phải nạp APK x86_64 thủ công) hoặc vướng gnome-keyring.
+
+Dùng Android Emulator có sẵn trên ubuntu-latest ($ANDROID_HOME + /dev/kvm + -gpu swiftshader_indirect):
+
+Runner ubuntu-latest của GitHub có sẵn Android SDK và hỗ trợ KVM, dùng cờ -gpu swiftshader_indirect để render Android hoàn toàn bằng CPU.
+Đẩy file .apk Roblox vào bằng adb install, xuất màn hình qua VNC/noVNC.
+Rủi ro: Nặng RAM/CPU hơn Sober vì phải chạy cả hệ điều hành Android, FPS sẽ thấp (chủ yếu đủ treo/test).
+
+Dj muốn tao viết sẵn file workflow .github/workflows/...yml theo hướng Sober (nhẹ hơn) hay Android Emulator (ổn định hơn với VNC) để dj quăng lên repo GitHub test thử?
+
+ok thử đi
+
+[V] Đã tạo sẵn bộ workflow chạy trên GitHub Actions ubuntu-latest tại C:\Users\Asus\Desktop\robloxcpuoly\github-ubuntu\:
+
+roblox-sober-vnc.yml
+README-GITHUB.txt
+
+Cách dùng:
+
+Chép roblox-sober-vnc.yml vào repo GitHub tại .github/workflows/roblox-sober-vnc.yml.
+Vào tab Actions → chọn Roblox Ubuntu CPU (Sober + noVNC) → bấm Run workflow.
+Mở log của step Mo tunnel noVNC (Cloudflare Quick Tunnel) lấy link https://xxxx.trycloudflare.com/vnc.html, mở trên trình duyệt rồi nhập mật khẩu VNC (mặc định roblox123).
+Trên desktop XFCE, bấm đúp icon Roblox (Sober CPU) để chạy Sober (render bằng CPU qua llvmpipe/lavapipe).
+
+Nếu chạy lên mà Sober báo lỗi không chịu chạy trong VM hoặc kẹt tải APK/Vulkan, báo lại lỗi trên terminal/màn hình để tao chuyển sang viết bản Android Emulator (-gpu swiftshader_indirect) thay thế.
+
+name: Roblox Ubuntu CPU (Sober + noVNC)
 
 on:
   workflow_dispatch:
+    inputs:
+      vnc_password:
+        description: "Mat khau VNC (mac dinh: roblox123)"
+        required: false
+        default: "roblox123"
 
 jobs:
-  build:
-    runs-on: windows-latest
+  run-roblox-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
 
     steps:
-    - name: Download and Install Tailscale
-      run: |
-        Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe" -OutFile "tailscale.exe"
-        Start-Process -FilePath ".\tailscale.exe" -ArgumentList "/quiet" -Wait
+      - name: Cai dat desktop ao, VNC, Mesa CPU va Flatpak
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            xvfb xfce4 xfce4-terminal dbus-x11 gnome-keyring \
+            x11vnc novnc websockify flatpak \
+            mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools
 
-    - name: Connect to Tailscale
-      run: |
-        & "C:\Program Files\Tailscale\tailscale-ipn.exe" --noninteractive
-        & "C:\Program Files\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTHKEY }}
+      - name: Cai dat Sober (Roblox Android runtime)
+        run: |
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y flathub org.vinegarhq.Sober
 
-    - name: Enable Remote Desktop & Set Password
-      run: |
-        # Cho phép kết nối RDP và bật Firewall
-        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
-        Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
-        
-        # Đặt mật khẩu cho user runneradmin (Bạn có thể đổi P@ssword123456 thành mật khẩu tùy ý)
-        net user runneradmin "P@ssword123456"
+      - name: Khoi dong Desktop XFCE, VNC va noVNC
+        run: |
+          mkdir -p ~/.vnc ~/Desktop
+          VNC_PASS="${{ github.event.inputs.vnc_password }}"
+          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
+          x11vnc -storepasswd "$VNC_PASS" ~/.vnc/passwd
 
-    - name: Display Connection Info & Keep Alive
-      run: |
-        # Lấy IP Tailscale của máy ảo
-        $tsIP = & "C:\Program Files\Tailscale\tailscale.exe" ip -4
-        
-        Write-Host "=================================================="
-        Write-Host "THÔNG TIN KẾT NỐI RDP:"
-        Write-Host "IP Tailscale : $tsIP"
-        Write-Host "Port         : 3389 (Cổng RDP mặc định)"
-        Write-Host "Username     : runneradmin"
-        Write-Host "Password     : P@ssword123456"
-        Write-Host "=================================================="
-        
-        Start-Sleep -Seconds 7200
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          sleep 2
