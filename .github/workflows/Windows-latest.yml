@@ -1,71 +1,7 @@
-Conversation Log
-có cách nào không tao cần chạy trực tiếp trên github
-
-[V] Nói thẳng để dj khỏi mất công thử sai: bản Roblox Windows (RobloxPlayerBeta.exe) không thể chạy trực tiếp trên GitHub Actions windows-latest RDP, vì mình không có quyền chỉnh host Azure để ẩn hypervisor trước Hyperion (0xC0000409).
-
-Nếu dj vẫn cần chạy từ phía GitHub thì chỉ còn 3 hướng thực tế này:
-
-Chơi qua trình duyệt ngay trong GitHub RDP (khả thi nhất trên windows-latest): Mở Edge/Chrome trong RDP rồi vào now.gg (cloud gaming). Game chạy trên server của họ, không đụng Hyperion VM trên máy Azure và không cần GPU.
-
-Chuyển sang GitHub ubuntu-latest + chạy bản Roblox Android (Sober hoặc Waydroid + CPU render llvmpipe/lavapipe + VNC): Bản Android APK của Roblox không có lớp chặn Windows Hyperion 0xC0000409 như RobloxPlayerBeta.exe. Tuy nhiên trên GitHub Linux runner phải dựng desktop ảo (Xvfb/XFCE + VNC), FPS rất thấp vì render CPU, và chính đội làm Sober cũng cảnh báo không hỗ trợ chạy trong VM nên dễ vướng lỗi keyring/login.
-
-Self-hosted runner: Nếu dj dùng GitHub Actions để điều khiển/treo máy, cắm một con PC Windows thật (không cần GPU) làm self-hosted runner rồi chạy RobloxCpuOnly.exe trên máy đó — khi đó Hyperion không chặn VM và ForceWARP chạy bình thường.
-
-Dj muốn đi theo hướng nào trong 3 hướng trên (hay muốn tao viết thử workflow ubuntu-latest + VNC/Sober để test)?
-
-từ từ mày giải thích cách 3 là như nào
-
-[V] Self-hosted runner hiểu đơn giản là thay vì dùng máy ảo miễn phí của GitHub (windows-latest), dj dùng một máy Windows thật ở ngoài rồi nối nó vào GitHub để GitHub gửi lệnh về chạy trên máy đó.
-
-Cụ thể luồng hoạt động:
-
-Trên máy Windows thật (ví dụ PC cũ không có card GPU rời, hoặc máy bare-metal): dj vào GitHub repo → Settings > Actions > Runners > New self-hosted runner → tải agent runner về cài trên máy đó.
-Trong workflow GitHub (.github/workflows/...yml): đổi runs-on: windows-latest thành runs-on: self-hosted.
-Khi chạy: GitHub Actions không mở máy ảo Azure nữa mà đẩy job về chạy thẳng trên máy thật của dj. Vì là máy thật nên:
-Roblox Hyperion không chặn VM (hết lỗi 0xC0000409).
-Nếu máy đó không có GPU, chạy RobloxCpuOnly.exe là bật ForceWARP vào game bằng CPU được.
-
-Điểm quan trọng cần nói rõ: Cách 3 không phải dùng máy miễn phí của GitHub, mà phải có máy thật cắm sẵn ở ngoài (GitHub chỉ làm cầu nối điều khiển/tự động hóa). Nếu dj đang muốn chạy thẳng trên server miễn phí của GitHub mà không cần máy thật ở ngoài thì chỉ có Cách 1 (mở now.gg trên trình duyệt trong RDP GitHub) hoặc thử Cách 2 (ubuntu-latest + bản Roblox Android).
-
-ko dc thế cách 2
-
-[V] Cách 2 là chuyển từ runner windows-latest sang ubuntu-latest (Linux) trên GitHub Actions, vì trên Linux có thể chạy bản Roblox Android (không dính lớp chặn Hyperion Windows 0xC0000409 như RobloxPlayerBeta.exe), rồi stream màn hình ra ngoài qua VNC / noVNC (hoặc tunnel) để dj điều khiển.
-
-Trên ubuntu-latest có 2 hướng chạy bản Android bằng CPU:
-
-Dùng Sober (org.vinegarhq.Sober qua Flatpak):
-
-Nhẹ hơn máy ảo Android vì chạy trực tiếp lớp tương thích Android trên Linux, dựng hình bằng CPU qua Mesa (llvmpipe / lavapipe).
-Mở desktop ảo (Xvfb + XFCE + x11vnc + noVNC), bật Sober lên để nó tự tải bản Roblox Android APK và đăng nhập.
-Rủi ro: Sober cảnh báo không hỗ trợ chính thức trong VM/headless, đôi lúc kẹt tải APK tự động (phải nạp APK x86_64 thủ công) hoặc vướng gnome-keyring.
-
-Dùng Android Emulator có sẵn trên ubuntu-latest ($ANDROID_HOME + /dev/kvm + -gpu swiftshader_indirect):
-
-Runner ubuntu-latest của GitHub có sẵn Android SDK và hỗ trợ KVM, dùng cờ -gpu swiftshader_indirect để render Android hoàn toàn bằng CPU.
-Đẩy file .apk Roblox vào bằng adb install, xuất màn hình qua VNC/noVNC.
-Rủi ro: Nặng RAM/CPU hơn Sober vì phải chạy cả hệ điều hành Android, FPS sẽ thấp (chủ yếu đủ treo/test).
-
-Dj muốn tao viết sẵn file workflow .github/workflows/...yml theo hướng Sober (nhẹ hơn) hay Android Emulator (ổn định hơn với VNC) để dj quăng lên repo GitHub test thử?
-
-ok thử đi
-
-[V] Đã tạo sẵn bộ workflow chạy trên GitHub Actions ubuntu-latest tại C:\Users\Asus\Desktop\robloxcpuoly\github-ubuntu\:
-
-roblox-sober-vnc.yml
-README-GITHUB.txt
-
-Cách dùng:
-
-Chép roblox-sober-vnc.yml vào repo GitHub tại .github/workflows/roblox-sober-vnc.yml.
-Vào tab Actions → chọn Roblox Ubuntu CPU (Sober + noVNC) → bấm Run workflow.
-Mở log của step Mo tunnel noVNC (Cloudflare Quick Tunnel) lấy link https://xxxx.trycloudflare.com/vnc.html, mở trên trình duyệt rồi nhập mật khẩu VNC (mặc định roblox123).
-Trên desktop XFCE, bấm đúp icon Roblox (Sober CPU) để chạy Sober (render bằng CPU qua llvmpipe/lavapipe).
-
-Nếu chạy lên mà Sober báo lỗi không chịu chạy trong VM hoặc kẹt tải APK/Vulkan, báo lại lỗi trên terminal/màn hình để tao chuyển sang viết bản Android Emulator (-gpu swiftshader_indirect) thay thế.
-
 name: Roblox Ubuntu CPU (Sober + noVNC)
 
 on:
+  push:
   workflow_dispatch:
     inputs:
       vnc_password:
@@ -101,3 +37,51 @@ jobs:
 
           Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
           sleep 2
+
+          DISPLAY=:99 dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
+          sleep 3
+
+          x11vnc -display :99 -forever -shared -rfbauth ~/.vnc/passwd -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
+          websockify --web=/usr/share/novnc/ 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
+
+          cat << 'EOF' > ~/Desktop/Sober-Roblox.desktop
+          [Desktop Entry]
+          Version=1.0
+          Type=Application
+          Name=Roblox (Sober CPU)
+          Exec=flatpak run --env=LIBGL_ALWAYS_SOFTWARE=1 --env=GALLIUM_DRIVER=llvmpipe org.vinegarhq.Sober
+          Icon=org.vinegarhq.Sober
+          Terminal=true
+          EOF
+          chmod +x ~/Desktop/Sober-Roblox.desktop
+
+      - name: Mo tunnel noVNC (Cloudflare Quick Tunnel)
+        run: |
+          VNC_PASS="${{ github.event.inputs.vnc_password }}"
+          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
+
+          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:6080 >/tmp/cf.log 2>&1 &
+
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -n1 || true)
+            if [ -n "$URL" ]; then
+              echo "=================================================="
+              echo "Mo link nay tren trinh duyet de vao man hinh:"
+              echo "${URL}/vnc.html"
+              echo "Mat khau VNC: ${VNC_PASS}"
+              echo "Vao desktop xong bam dup icon 'Roblox (Sober CPU)'!"
+              echo "=================================================="
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$URL" ]; then
+            cat /tmp/cf.log
+            exit 1
+          fi
+
+          sleep 18000
