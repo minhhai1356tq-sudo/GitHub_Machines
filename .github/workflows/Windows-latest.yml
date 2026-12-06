@@ -40,3 +40,46 @@ jobs:
           sleep 2
 
           DISPLAY=:99 dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
+          sleep 3
+
+          x11vnc -display :99 -forever -shared -rfbauth ~/.vnc/passwd -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
+          websockify --web=/usr/share/novnc/ 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
+
+          DISPLAY=:99 "$ANDROID_HOME/emulator/emulator" \
+            -avd roblox \
+            -gpu swiftshader_indirect \
+            -memory 4096 \
+            -cores 4 \
+            -no-audio \
+            -no-boot-anim >/tmp/emu.log 2>&1 &
+
+      - name: Mo tunnel noVNC (Cloudflare Quick Tunnel)
+        run: |
+          VNC_PASS="${{ github.event.inputs.vnc_password }}"
+          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
+
+          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:6080 >/tmp/cf.log 2>&1 &
+
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -n1 || true)
+            if [ -n "$URL" ]; then
+              echo "=================================================="
+              echo "Mo link nay tren trinh duyet de vao man hinh:"
+              echo "${URL}/vnc.html"
+              echo "Mat khau VNC: ${VNC_PASS}"
+              echo "Android Emulator dang boot (doi ~1-2 phut), xong mo Play Store tai Roblox!"
+              echo "=================================================="
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$URL" ]; then
+            cat /tmp/cf.log
+            exit 1
+          fi
+
+          sleep 18000
