@@ -25,8 +25,8 @@ jobs:
 
       - name: Cai dat Sober (Roblox Android runtime)
         run: |
-          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y flathub org.vinegarhq.Sober
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.vinegarhq.Sober
 
       - name: Khoi dong Desktop XFCE, VNC va noVNC
         run: |
@@ -49,7 +49,7 @@ jobs:
           Version=1.0
           Type=Application
           Name=Roblox (Sober CPU)
-          Exec=flatpak run --env=LIBGL_ALWAYS_SOFTWARE=1 --env=GALLIUM_DRIVER=llvmpipe org.vinegarhq.Sober
+          Exec=flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 --env=GALLIUM_DRIVER=llvmpipe org.vinegarhq.Sober
           Icon=org.vinegarhq.Sober
           Terminal=true
           EOF
