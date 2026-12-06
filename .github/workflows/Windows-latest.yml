@@ -1,4 +1,4 @@
-name: Roblox Ubuntu CPU (Sober + noVNC)
+name: Roblox Ubuntu Android Emulator (SwiftShader + noVNC)
 
 on:
   push:
@@ -10,78 +10,33 @@ on:
         default: "roblox123"
 
 jobs:
-  run-roblox-linux:
+  run-roblox-android:
     runs-on: ubuntu-latest
     timeout-minutes: 330
 
     steps:
-      - name: Cai dat desktop ao, VNC, Mesa CPU va Flatpak
+      - name: Cai dat desktop ao va noVNC
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            xvfb xfce4 xfce4-terminal dbus-x11 gnome-keyring \
-            x11vnc novnc websockify flatpak \
-            mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools
+            xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify
+          sudo chmod 666 /dev/kvm || true
 
-      - name: Cai dat Sober (Roblox Android runtime)
+      - name: Cai dat Android 11 x86_64 (Play Store) va tao AVD
         run: |
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y flathub org.vinegarhq.Sober
+          SDK_BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDK_BIN/sdkmanager" --licenses >/dev/null || true
+          "$SDK_BIN/sdkmanager" "platform-tools" "emulator" "system-images;android-30;google_apis_playstore;x86_64"
+          echo "no" | "$SDK_BIN/avdmanager" create avd -n roblox -k "system-images;android-30;google_apis_playstore;x86_64" --force
 
-      - name: Khoi dong Desktop XFCE, VNC va noVNC
+      - name: Khoi dong Desktop, VNC, noVNC va Android Emulator (CPU SwiftShader)
         run: |
-          mkdir -p ~/.vnc ~/Desktop
+          mkdir -p ~/.vnc
           VNC_PASS="${{ github.event.inputs.vnc_password }}"
           if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
           x11vnc -storepasswd "$VNC_PASS" ~/.vnc/passwd
 
-          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          Xvfb :99 -screen 0 1280x800x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
           sleep 2
 
           DISPLAY=:99 dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
-          sleep 3
-
-          x11vnc -display :99 -forever -shared -rfbauth ~/.vnc/passwd -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
-          websockify --web=/usr/share/novnc/ 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
-
-          cat << 'EOF' > ~/Desktop/Sober-Roblox.desktop
-          [Desktop Entry]
-          Version=1.0
-          Type=Application
-          Name=Roblox (Sober CPU)
-          Exec=flatpak run --user --env=LIBGL_ALWAYS_SOFTWARE=1 --env=GALLIUM_DRIVER=llvmpipe org.vinegarhq.Sober
-          Icon=org.vinegarhq.Sober
-          Terminal=true
-          EOF
-          chmod +x ~/Desktop/Sober-Roblox.desktop
-
-      - name: Mo tunnel noVNC (Cloudflare Quick Tunnel)
-        run: |
-          VNC_PASS="${{ github.event.inputs.vnc_password }}"
-          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
-
-          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-          chmod +x /tmp/cloudflared
-          /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:6080 >/tmp/cf.log 2>&1 &
-
-          URL=""
-          for i in $(seq 1 30); do
-            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -n1 || true)
-            if [ -n "$URL" ]; then
-              echo "=================================================="
-              echo "Mo link nay tren trinh duyet de vao man hinh:"
-              echo "${URL}/vnc.html"
-              echo "Mat khau VNC: ${VNC_PASS}"
-              echo "Vao desktop xong bam dup icon 'Roblox (Sober CPU)'!"
-              echo "=================================================="
-              break
-            fi
-            sleep 2
-          done
-
-          if [ -z "$URL" ]; then
-            cat /tmp/cf.log
-            exit 1
-          fi
-
-          sleep 18000
