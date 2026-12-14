@@ -1,85 +1,62 @@
-name: Roblox Ubuntu Android Emulator (SwiftShader + noVNC)
+name: Windows RDP via Tailscale
 
 on:
-  push:
   workflow_dispatch:
     inputs:
-      vnc_password:
-        description: "Mat khau VNC (mac dinh: roblox123)"
+      rdp_password:
+        description: "Mat khau RDP (can co chu hoa, thuong, so)"
         required: false
-        default: "roblox123"
+        default: "WinRDP@123456"
+      tailscale_authkey:
+        description: "Tailscale Auth Key (bo trong neu da luu trong Secrets: TAILSCALE_AUTHKEY)"
+        required: false
+        default: ""
 
 jobs:
-  run-roblox-android:
-    runs-on: ubuntu-latest
+  windows-rdp:
+    runs-on: windows-latest
     timeout-minutes: 330
 
     steps:
-      - name: Cai dat desktop ao va noVNC
+      - name: Bat RDP va dat mat khau
+        shell: powershell
         run: |
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
-            xvfb xfce4 xfce4-terminal dbus-x11 x11vnc novnc websockify
-          sudo chmod 666 /dev/kvm || true
+          $pass = "${{ github.event.inputs.rdp_password }}"
+          if ([string]::IsNullOrWhiteSpace($pass)) { $pass = "WinRDP@123456" }
 
-      - name: Cai dat Android 11 x86_64 (Play Store) va tao AVD
+          net user runneradmin "$pass"
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+      - name: Cai dat va ket noi Tailscale
+        shell: powershell
+        env:
+          TS_KEY_INPUT: ${{ github.event.inputs.tailscale_authkey }}
+          TS_KEY_SECRET: ${{ secrets.TAILSCALE_AUTHKEY }}
         run: |
-          SDK_BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$SDK_BIN/sdkmanager" --licenses >/dev/null || true
-          "$SDK_BIN/sdkmanager" "platform-tools" "emulator" "system-images;android-30;google_apis_playstore;x86_64"
-          echo "no" | "$SDK_BIN/avdmanager" create avd -n roblox -k "system-images;android-30;google_apis_playstore;x86_64" --force
-
-      - name: Khoi dong Desktop, VNC, noVNC va Android Emulator (CPU SwiftShader)
-        run: |
-          mkdir -p ~/.vnc
-          VNC_PASS="${{ github.event.inputs.vnc_password }}"
-          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
-          x11vnc -storepasswd "$VNC_PASS" ~/.vnc/passwd
-
-          Xvfb :99 -screen 0 1280x800x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
-          sleep 2
-
-          DISPLAY=:99 dbus-launch --exit-with-session xfce4-session >/tmp/xfce.log 2>&1 &
-          sleep 3
-
-          x11vnc -display :99 -forever -shared -rfbauth ~/.vnc/passwd -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
-          websockify --web=/usr/share/novnc/ 6080 localhost:5900 >/tmp/novnc.log 2>&1 &
-
-          DISPLAY=:99 "$ANDROID_HOME/emulator/emulator" \
-            -avd roblox \
-            -gpu swiftshader_indirect \
-            -memory 4096 \
-            -cores 4 \
-            -no-audio \
-            -no-boot-anim >/tmp/emu.log 2>&1 &
-
-      - name: Mo tunnel noVNC (Cloudflare Quick Tunnel)
-        run: |
-          VNC_PASS="${{ github.event.inputs.vnc_password }}"
-          if [ -z "$VNC_PASS" ]; then VNC_PASS="roblox123"; fi
-
-          curl -sSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
-          chmod +x /tmp/cloudflared
-          /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:6080 >/tmp/cf.log 2>&1 &
-
-          URL=""
-          for i in $(seq 1 30); do
-            URL=$(grep -oE 'https://[a-zA-Z0-9-]+\.trycloudflare\.com' /tmp/cf.log | head -n1 || true)
-            if [ -n "$URL" ]; then
-              echo "=================================================="
-              echo "Mo link nay tren trinh duyet de vao man hinh:"
-              echo "${URL}/vnc.html"
-              echo "Mat khau VNC: ${VNC_PASS}"
-              echo "Android Emulator dang boot (doi ~1-2 phut), xong mo Play Store tai Roblox!"
-              echo "=================================================="
-              break
-            fi
-            sleep 2
-          done
-
-          if [ -z "$URL" ]; then
-            cat /tmp/cf.log
+          $authKey = if (-not [string]::IsNullOrWhiteSpace($env:TS_KEY_INPUT)) { $env:TS_KEY_INPUT } else { $env:TS_KEY_SECRET }
+          if ([string]::IsNullOrWhiteSpace($authKey)) {
+            Write-Error "Thieu Tailscale Auth Key! Hay nhap khi chay workflow hoac them vao GitHub Secrets voi ten TAILSCALE_AUTHKEY."
             exit 1
-          fi
+          }
 
-          sleep 18000
+          choco install tailscale -y --no-progress
+          $tsExe = "C:\Program Files\Tailscale\tailscale.exe"
+
+          & $tsExe up --authkey="$authKey" --hostname="gh-win-rdp" --unattended
+          Start-Sleep -Seconds 5
+
+          $tsIp = (& $tsExe ip -4).Trim()
+          $pass = "${{ github.event.inputs.rdp_password }}"
+          if ([string]::IsNullOrWhiteSpace($pass)) { $pass = "WinRDP@123456" }
+
+          Write-Host "=================================================="
+          Write-Host "Ket noi Remote Desktop (RDP) qua Tailscale:"
+          Write-Host "IP / Computer : $tsIp"
+          Write-Host "Username      : runneradmin"
+          Write-Host "Password      : $pass"
+          Write-Host "=================================================="
+
+      - name: Giu may hoat dong
+        shell: powershell
+        run: Start-Sleep -Seconds 18000
