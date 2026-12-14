@@ -1,4 +1,4 @@
-name: Windows RDP via Tailscale
+name: Windows RDP via Tailscale (Interactive Login)
 
 on:
   workflow_dispatch:
@@ -7,10 +7,6 @@ on:
         description: "Mat khau RDP (can co chu hoa, thuong, so)"
         required: false
         default: "WinRDP@123456"
-      tailscale_authkey:
-        description: "Tailscale Auth Key (bo trong neu da luu trong Secrets: TAILSCALE_AUTHKEY)"
-        required: false
-        default: ""
 
 jobs:
   windows-rdp:
@@ -28,23 +24,14 @@ jobs:
           Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
           Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
 
-      - name: Cai dat va ket noi Tailscale
+      - name: Cai dat va dang nhap Tailscale
         shell: powershell
-        env:
-          TS_KEY_INPUT: ${{ github.event.inputs.tailscale_authkey }}
-          TS_KEY_SECRET: ${{ secrets.TAILSCALE_AUTHKEY }}
         run: |
-          $authKey = if (-not [string]::IsNullOrWhiteSpace($env:TS_KEY_INPUT)) { $env:TS_KEY_INPUT } else { $env:TS_KEY_SECRET }
-          if ([string]::IsNullOrWhiteSpace($authKey)) {
-            Write-Error "Thieu Tailscale Auth Key! Hay nhap khi chay workflow hoac them vao GitHub Secrets voi ten TAILSCALE_AUTHKEY."
-            exit 1
-          }
-
           choco install tailscale -y --no-progress
           $tsExe = "C:\Program Files\Tailscale\tailscale.exe"
 
-          & $tsExe up --authkey="$authKey" --hostname="gh-win-rdp" --unattended
-          Start-Sleep -Seconds 5
+          Write-Host ">>> Hay bam vao link https://login.tailscale.com/... ben duoi de dang nhap va ket noi <<<"
+          & $tsExe up --hostname="gh-win-rdp"
 
           $tsIp = (& $tsExe ip -4).Trim()
           $pass = "${{ github.event.inputs.rdp_password }}"
